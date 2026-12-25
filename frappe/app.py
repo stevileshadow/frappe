@@ -394,7 +394,16 @@ def handle_exception(e):
 		frappe.get_request_header("Accept") and (frappe.local.is_ajax or "application/json" in accept_header)
 	) or (frappe.local.request.path.startswith("/api/") and not accept_header.startswith("text"))
 
-	if not frappe.session.user:
+	if not getattr(frappe.local, "session", None):
+		# The original exception happened before session setup completed
+		# (e.g. very early in init_request()) - frappe.local.session isn't
+		# bound yet, so there's nothing to force to Guest. Reading or writing
+		# frappe.session here would itself raise RuntimeError('object is not
+		# bound'), masking the real error behind a confusing crash in this
+		# handler. Just skip it and let the rest of this function build a
+		# proper error response.
+		pass
+	elif not frappe.session.user:
 		# If session creation fails then user won't be unset. This causes a lot of code that
 		# assumes presence of this to fail. Session creation fails => guest or expired login
 		# usually.
